@@ -155,7 +155,7 @@ def processar_aba(conteudo_bytes, nome_aba):
     df = df[~df["N° CONTRATO"].astype(str).str.upper().str.contains("TOTAL")].copy()
 
     cols_texto = [
-        "N° CONTRATO", "EMPRESA", "CRITÉRIOS", "OBJETO", "VIGÊNCIA",
+        "N° CONTRATO", "EMPRESA", "CRITÉRIOS", "OBJETO", "RESPONSÁVEL", "VIGÊNCIA",
         "N° PERÍODO", "STATUS", "ENV. FONECEDOR ?", "LANÇ. NO RM", "OBS.:"
     ]
     for col in cols_texto:
@@ -344,7 +344,7 @@ if checar_login():
 
         # Prepara colunas para exibição e exportação
         colunas_desejadas = [
-            "N° CONTRATO", "EMPRESA", "OBJETO", "VALOR_EXIBICAO",
+            "N° CONTRATO", "EMPRESA", "OBJETO", "RESPONSÁVEL", "VALOR_EXIBICAO",
             "N° PERÍODO", "STATUS", "DATA", "TEMPO", "ENV. FONECEDOR ?", "LANÇ. NO RM", "OBS.:"
         ]
         colunas_existentes = [c for c in colunas_desejadas if c in df_filtrado.columns]
@@ -352,7 +352,7 @@ if checar_login():
 
         # Prepara versão numérica limpa para o Excel
         colunas_excel = [
-            "N° CONTRATO", "EMPRESA", "OBJETO", "VIGÊNCIA", "INICIO", "FIM", "VALOR_NUM",
+            "N° CONTRATO", "EMPRESA", "OBJETO", "RESPONSÁVEL", "VIGÊNCIA", "INICIO", "FIM", "VALOR_NUM",
             "N° PERÍODO", "STATUS", "DATA", "TEMPO", "ENV. FONECEDOR ?", "LANÇ. NO RM", "OBS.:"
         ]
         colunas_excel_existentes = [c for c in colunas_excel if c in df_filtrado.columns]
@@ -462,6 +462,7 @@ if checar_login():
                 "N° CONTRATO": st.column_config.TextColumn("N° CONTRATO", width="medium"),
                 "EMPRESA": st.column_config.TextColumn("EMPRESA", width="medium"),
                 "OBJETO": st.column_config.TextColumn("OBJETO", width="small"),
+                "RESPONSÁVEL": st.column_config.TextColumn("RESPONSÁVEL", width="medium"),
                 "VALOR REALIZADO": st.column_config.TextColumn("VALOR REALIZADO", width="medium"),
                 "N° PERÍODO": st.column_config.TextColumn("N° PERÍODO", width="small"),
                 "STATUS": st.column_config.TextColumn("STATUS", width="medium"),
