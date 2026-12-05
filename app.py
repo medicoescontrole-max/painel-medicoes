@@ -1,8 +1,10 @@
 import streamlit as st
 import pandas as pd
 import requests
+import hashlib
 from io import BytesIO
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 import extra_streamlit_components as stx
 
 st.set_page_config(
@@ -88,8 +90,22 @@ st.markdown("""
 
 cookie_manager = stx.CookieManager(key="gerenciador_sessao")
 
+# --- GERADOR / VALIDADOR DE TOKEN PARA LINK DIRETO (QR CODE) ---
+def gerar_token_contrato(contrato):
+    chave_mestra = str(st.secrets.get("CHAVE_QR", "medicoes_chave_padrao")).strip()
+    base = f"{str(contrato).strip().upper()}:{chave_mestra}"
+    return hashlib.sha256(base.encode("utf-8")).hexdigest()[:10]
+
 # --- 1. AUTENTICAÇÃO ---
 def checar_login():
+    contrato_qr = st.query_params.get("contrato", "").strip().upper()
+    chave_qr = st.query_params.get("chave", "").strip()
+    if contrato_qr and chave_qr:
+        if chave_qr == gerar_token_contrato(contrato_qr):
+            st.session_state["acesso_qr"] = True
+            st.session_state["contrato_qr"] = contrato_qr
+            return True
+
     usuarios_validos = st.secrets.get("usuarios", {})
 
     usuario_cookie = cookie_manager.get(cookie="usuario_medicoes")
@@ -267,10 +283,16 @@ def calcular_etapa_fornecedor(status_interno):
 
 # --- 4. EXECUÇÃO DO PAINEL ---
 if checar_login():
-    usuario_logado = st.session_state.get("usuario_atual", "")
-    permissoes = st.secrets.get("permissoes", {})
-    escopo = str(permissoes.get(usuario_logado, "TODOS")).strip()
-    eh_interno = (escopo.upper() == "TODOS")
+    acesso_via_qr = st.session_state.get("acesso_qr", False)
+
+    if acesso_via_qr:
+        escopo = st.session_state.get("contrato_qr", "")
+        eh_interno = False
+    else:
+        usuario_logado = st.session_state.get("usuario_atual", "")
+        permissoes = st.secrets.get("permissoes", {})
+        escopo = str(permissoes.get(usuario_logado, "TODOS")).strip()
+        eh_interno = (escopo.upper() == "TODOS")
 
     try:
         conteudo_excel = baixar_arquivo_drive()
@@ -474,15 +496,25 @@ if checar_login():
             }
         )
 
-        # Mostra a observação completa logo abaixo ao clicar em qualquer linha
+        # Mostra a observação completa e o link direto do fornecedor ao clicar em qualquer linha
         linhas_selecionadas = evento_tabela.selection.rows
         if linhas_selecionadas:
             idx_linha = linhas_selecionadas[0]
             reg = df_exibir.iloc[idx_linha]
+            contrato_sel = str(reg["N° CONTRATO"]).strip()
+            url_base = str(st.secrets.get("URL_BASE", "")).rstrip("/")
+            token_sel = gerar_token_contrato(contrato_sel)
+            link_fornecedor = (
+                f"{url_base}/?contrato={quote(contrato_sel)}&chave={token_sel}"
+                if url_base else f"?contrato={quote(contrato_sel)}&chave={token_sel}"
+            )
+
             st.info(
-                f"📝 **Observação completa — {reg['N° CONTRATO']} ({reg['EMPRESA']}):** "
+                f"📝 **Observação completa — {contrato_sel} ({reg['EMPRESA']}):** "
                 f"{reg['OBS.:']}"
             )
+            st.caption("🔗 **Link direto para o fornecedor (para gerar QR Code ou enviar no WhatsApp):**")
+            st.code(link_fornecedor, language=None)
 
     # ==========================================================
     # VISÃO B: FORNECEDOR (RESTRITA AO CONTRATO + % PROGRESSO)
@@ -492,16 +524,21 @@ if checar_login():
         with topo_esq:
             st.title("📋 Acompanhamento de Medição")
         with topo_dir:
-            c_btn1, c_btn2 = st.columns(2)
-            with c_btn1:
+            if acesso_via_qr:
                 if st.button("🔄 Atualizar", use_container_width=True):
                     st.cache_data.clear()
                     st.rerun()
-            with c_btn2:
-                if st.button("Sair", use_container_width=True):
-                    st.session_state["autenticado"] = False
-                    cookie_manager.delete("usuario_medicoes")
-                    st.rerun()
+            else:
+                c_btn1, c_btn2 = st.columns(2)
+                with c_btn1:
+                    if st.button("🔄 Atualizar", use_container_width=True):
+                        st.cache_data.clear()
+                        st.rerun()
+                with c_btn2:
+                    if st.button("Sair", use_container_width=True):
+                        st.session_state["autenticado"] = False
+                        cookie_manager.delete("usuario_medicoes")
+                        st.rerun()
 
         aba_selecionada = st.selectbox("Selecione o Período de Referência:", abas_disponiveis, index=idx_padrao)
         df = processar_aba(conteudo_excel, aba_selecionada)
