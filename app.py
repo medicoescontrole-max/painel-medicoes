@@ -262,24 +262,36 @@ def gerar_excel_bytes(df_export):
 
     return buffer.getvalue()
 
-# --- 3. REGRA DE TRADUÇÃO DE % PARA O FORNECEDOR ---
+# --- 3. REGRA DE TRADUÇÃO DE % PARA O FORNECEDOR (OPÇÃO 1: INTELIGENTE) ---
 def calcular_etapa_fornecedor(status_interno):
-    s = str(status_interno).upper()
-    if "FINANCEIRO" in s:
-        return 100, "Concluído / Encaminhado ao Financeiro"
+    s = str(status_interno).strip().upper()
+
+    # 0% — Sem medição aberta ou contrato encerrado
+    if s in ["-", "", "NAN", "NONE"] or "SEM MEDIÇÃO" in s or "ENCERRADO" in s:
+        return 0, "Sem medição aberta para este período"
+
+    # 100% — Concluído / Financeiro
+    elif "FINANCEIRO" in s:
+        return 100, "Concluído e encaminhado ao setor Financeiro"
+
+    # 90% — Aprovação Final da Gerência (penúltima etapa)
     elif "GERENTE" in s or "VAGNER" in s:
-        return 90, "Aprovação Final da Gerência (Penúltima Etapa)"
-    elif "MEDIÇÕES / CONTRATOS" in s:
-        return 80, "Conferência Final de Documentação"
+        return 90, "Em aprovação final da Gerência Contratual"
+
+    # 60% — Etapa com o Fornecedor (assinatura / retorno)
     elif "FORNECEDOR" in s:
-        return 65, "Aguardando Assinatura / Retorno do Fornecedor"
-    elif any(k in s for k in ["TIAGO", "PEDRO", "BRUNO", "ORLANDO", "SAMUEL", "JANER", "LEYDSON", "RODRIGO"]):
-        return 45, "Em Validação Técnica / Assinaturas Iniciais"
-    elif any(k in s for k in ["PENDÊNCIA", "REVISÃO", "ADITIVO", "APROPRIAÇÃO", "ESPELHO", "SETOR"]):
-        return 25, "Em Conferência Técnica / Ajustes"
-    elif "SEM MEDIÇÃO" in s or "ENCERRADO" in s or s == "-":
-        return 0, "Sem Medição no Período"
-    return 30, "Em Processamento"
+        return 60, "Aguardando assinatura / retorno do Fornecedor"
+
+    # 40% — Elaboração e conferência no setor de Medições / Contratos
+    elif any(k in s for k in ["MEDIÇÕES", "CONTRATOS", "PROVISORIO", "PROVISÓRIO", "FINALIZADO", "ADITIVO"]):
+        return 40, "Em conferência e fechamento no setor de Medições"
+
+    # 10% — Levantamento de informações iniciais / pendências antes de fechar o boletim
+    elif any(k in s for k in ["AGUARD", "PENDÊNCIA", "PENDENCIA", "REVISÃO", "REVISAO", "APROPRIAÇÃO", "APROPRIACAO", "ALMOXARIFADO", "SETOR", "ESPELHO"]):
+        return 10, "Em levantamento de informações iniciais / apuração"
+
+    # 75% — Qualquer outro texto preenchido = Nome de aprovador/engenheiro (pós-fornecedor)
+    return 75, "Assinatura do fornecedor recebida — Em validação interna"
 
 # --- 4. EXECUÇÃO DO PAINEL ---
 if checar_login():
@@ -564,7 +576,7 @@ if checar_login():
                 st.progress(pct / 100.0)
                 st.markdown(f"**Situação Atual:** {descricao_etapa} *(Atualizado em {row.get('DATA', '-')})*")
 
-                if pct == 65:
+                if pct == 60:
                     st.warning("Ação necessária: A medição já foi enviada e aguarda assinatura/retorno da sua empresa.")
                 elif pct == 100:
                     st.success("Processo de assinatura concluído e encaminhado ao setor Financeiro.")
