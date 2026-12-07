@@ -276,7 +276,7 @@ def calcular_etapa_fornecedor(status_interno):
 
     # 90% — Aprovação Final da Gerência (penúltima etapa)
     elif "GERENTE" in s or "VAGNER" in s:
-        return 90, "Em aprovação final da Gerência Contratual"
+        return 90, "Em aprovação Final"
 
     # 60% — Etapa com o Fornecedor (assinatura / retorno)
     elif "FORNECEDOR" in s:
