@@ -420,15 +420,21 @@ if checar_login():
 
         # --- INDICADORES GERAIS ---
         total = len(df_filtrado)
-        realizadas = len(df_filtrado[df_filtrado["VALOR_NUM"] > 0])
-        faltantes = total - realizadas
+        mask_sem_medicao = df_filtrado["STATUS"].str.upper().str.contains("SEM MEDIÇÃO NO PERÍODO", na=False)
+        mask_realizadas = (df_filtrado["VALOR_NUM"] > 0) & (~mask_sem_medicao)
+        mask_faltantes = (df_filtrado["VALOR_NUM"] <= 0) & (~mask_sem_medicao)
+
+        realizadas = int(mask_realizadas.sum())
+        faltantes = int(mask_faltantes.sum())
+        sem_medicao = int(mask_sem_medicao.sum())
         valor_total = df_filtrado["VALOR_NUM"].sum()
 
-        m1, m2, m3, m4 = st.columns(4)
+        m1, m2, m3, m4, m5 = st.columns([1, 1, 1, 1.15, 1.35])
         m1.metric("Contratos Filtrados", total)
         m2.metric("Realizadas (c/ Valor)", realizadas)
         m3.metric("Faltantes / Zeradas", faltantes)
-        m4.metric("Valor Realizado", f"R$ {valor_total:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."))
+        m4.metric("Sem Medição no Período", sem_medicao)
+        m5.metric("Valor Realizado", f"R$ {valor_total:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."))
 
         # --- CONTAGEM DETALHADA EM BADGES COMPACTOS (COM ALERTA DE 2+ DIAS POR PESSOA) ---
         if not df_filtrado.empty:
