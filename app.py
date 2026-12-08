@@ -62,7 +62,45 @@ st.markdown("""
         padding: 0px 5px;
         margin-left: 4px;
     }
-    /* Estilização para deixar os cards de métricas mais encorpados */
+    /* Cards customizados com sub-números por responsável */
+    .kpi-card {
+        background-color: #ffffff;
+        border: 1px solid #e2e8f0;
+        padding: 12px 16px;
+        border-radius: 10px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+        min-height: 104px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+    .kpi-label {
+        color: #64748b;
+        font-size: 0.85rem;
+        font-weight: 600;
+        margin-bottom: 2px;
+    }
+    .kpi-value {
+        font-size: 1.75rem;
+        font-weight: 700;
+        color: #1e293b;
+        line-height: 1.15;
+    }
+    .kpi-sub {
+        font-size: 0.76rem;
+        color: #475569;
+        margin-top: 6px;
+        padding-top: 5px;
+        border-top: 1px dashed #e2e8f0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .kpi-sub b {
+        color: #0f172a;
+        font-weight: 700;
+    }
+    /* Estilização para deixar os cards de métricas padrão (Visão Fornecedor) encorpados */
     [data-testid="stMetric"] {
         background-color: #ffffff;
         border: 1px solid #e2e8f0;
@@ -293,6 +331,17 @@ def calcular_etapa_fornecedor(status_interno):
     # 75% — Qualquer outro texto preenchido = Nome de aprovador/engenheiro (pós-fornecedor)
     return 75, "Assinatura do fornecedor recebida — Em validação interna"
 
+# --- HELPER PARA RESUMO POR RESPONSÁVEL NOS CARDS ---
+def formatar_rateio_responsavel(df_sub):
+    if df_sub.empty or "RESPONSÁVEL" not in df_sub.columns:
+        return "&nbsp;"
+    validos = df_sub[df_sub["RESPONSÁVEL"] != "-"]["RESPONSÁVEL"]
+    if validos.empty:
+        return "&nbsp;"
+    contagem = validos.value_counts()
+    partes = [f"{nome.title()}: <b>{qtd}</b>" for nome, qtd in contagem.items()]
+    return " &bull; ".join(partes)
+
 # --- 4. EXECUÇÃO DO PAINEL ---
 if checar_login():
     acesso_via_qr = st.session_state.get("acesso_qr", False)
@@ -355,6 +404,9 @@ if checar_login():
         lista_objeto = ["Todos"] + sorted([x for x in df_base["OBJETO"].unique().tolist() if x != "-"])
         objeto_sel = st.sidebar.selectbox("Objeto", lista_objeto)
 
+        lista_resp = ["Todos"] + sorted([x for x in df_base["RESPONSÁVEL"].unique().tolist() if x != "-"]) if "RESPONSÁVEL" in df_base.columns else ["Todos"]
+        resp_sel = st.sidebar.selectbox("Responsável", lista_resp)
+
         # Aplicação dos filtros
         df_filtrado = df_base.copy()
         if busca:
@@ -375,6 +427,9 @@ if checar_login():
 
         if objeto_sel != "Todos":
             df_filtrado = df_filtrado[df_filtrado["OBJETO"] == objeto_sel]
+
+        if resp_sel != "Todos" and "RESPONSÁVEL" in df_filtrado.columns:
+            df_filtrado = df_filtrado[df_filtrado["RESPONSÁVEL"] == resp_sel]
 
         # Prepara colunas para exibição e exportação
         colunas_desejadas = [
@@ -418,23 +473,45 @@ if checar_login():
                     cookie_manager.delete("usuario_medicoes")
                     st.rerun()
 
-        # --- INDICADORES GERAIS ---
+        # --- INDICADORES GERAIS COM SUB-NÚMEROS POR RESPONSÁVEL ---
         total = len(df_filtrado)
         mask_sem_medicao = df_filtrado["STATUS"].str.upper().str.contains("SEM MEDIÇÃO NO PERÍODO", na=False)
         mask_realizadas = (df_filtrado["VALOR_NUM"] > 0) & (~mask_sem_medicao)
         mask_faltantes = (df_filtrado["VALOR_NUM"] <= 0) & (~mask_sem_medicao)
 
-        realizadas = int(mask_realizadas.sum())
-        faltantes = int(mask_faltantes.sum())
-        sem_medicao = int(mask_sem_medicao.sum())
+        df_realizadas = df_filtrado[mask_realizadas]
+        df_faltantes = df_filtrado[mask_faltantes]
+        df_sem_medicao = df_filtrado[mask_sem_medicao]
+
+        realizadas = len(df_realizadas)
+        faltantes = len(df_faltantes)
+        sem_medicao = len(df_sem_medicao)
         valor_total = df_filtrado["VALOR_NUM"].sum()
+        valor_formatado = f"R$ {valor_total:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+        sub_total = formatar_rateio_responsavel(df_filtrado)
+        sub_realizadas = formatar_rateio_responsavel(df_realizadas)
+        sub_faltantes = formatar_rateio_responsavel(df_faltantes)
+        sub_sem_medicao = formatar_rateio_responsavel(df_sem_medicao)
+
+        def render_kpi_card(col, titulo, valor, sub_html):
+            col.markdown(
+                f'<div class="kpi-card">'
+                f'<div><div class="kpi-label">{titulo}</div>'
+                f'<div class="kpi-value">{valor}</div></div>'
+                f'<div class="kpi-sub">{sub_html}</div>'
+                f'</div>',
+                unsafe_allow_html=True
+            )
 
         m1, m2, m3, m4, m5 = st.columns([1, 1, 1, 1.15, 1.35])
-        m1.metric("Contratos Filtrados", total)
-        m2.metric("Realizadas (c/ Valor)", realizadas)
-        m3.metric("Faltantes / Zeradas", faltantes)
-        m4.metric("Sem Medição no Período", sem_medicao)
-        m5.metric("Valor Realizado", f"R$ {valor_total:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."))
+        render_kpi_card(m1, "Contratos Filtrados", total, sub_total)
+        render_kpi_card(m2, "Realizadas (c/ Valor)", realizadas, sub_realizadas)
+        render_kpi_card(m3, "Faltantes / Zeradas", faltantes, sub_faltantes)
+        render_kpi_card(m4, "Sem Medição no Período", sem_medicao, sub_sem_medicao)
+        render_kpi_card(m5, "Valor Realizado", valor_formatado, "Soma financeira da seleção")
+
+        st.markdown("<div style='margin-bottom: 12px;'></div>", unsafe_allow_html=True)
 
         # --- CONTAGEM DETALHADA EM BADGES COMPACTOS (COM ALERTA DE 2+ DIAS POR PESSOA) ---
         if not df_filtrado.empty:
