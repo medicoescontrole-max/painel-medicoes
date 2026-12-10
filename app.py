@@ -663,3 +663,13 @@ if checar_login():
                     st.warning("Ação necessária: A medição já foi enviada e aguarda assinatura/retorno da sua empresa.")
                 elif pct == 100:
                     st.success("Processo de assinatura concluído e encaminhado ao setor Financeiro.")
+                    st.error(
+                        "🚫 **ATENÇÃO — NÃO EMITA NOTA FISCAL SEM AUTORIZAÇÃO:** "
+                        "A emissão da Nota Fiscal (NF) só deve ser realizada após liberação expressa do setor Financeiro. "
+                        "Para solicitar autorização de faturamento, entre em contato pelos canais abaixo:\n\n"
+                        "📞 **Telefone / WhatsApp:** +55 85 8964-3282 — Financeiro Agis (Carlos Fernandes)\n\n"
+                        "✉️ **E-mails:**\n"
+                        "- **Carlos Fernandes:** cfernandes@grupoagis.com.br\n"
+                        "- **Camila Cristina:** cgaldino@grupoagis.com.br\n"
+                        "- **Vagner Luis Sales:** vlsales@grupoagis.com.br"
+                    )
